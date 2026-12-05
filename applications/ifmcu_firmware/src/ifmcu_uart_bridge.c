@@ -20,7 +20,7 @@
 LOG_MODULE_REGISTER(uart_bridge, CONFIG_IFMCU_UART_BRIDGE_LOG_LEVEL);
 
 #define RING_BUF_SIZE CONFIG_IFMCU_UART_BRIDGE_BUF_SIZE
-#define RING_BUF_FULL_THRESHOLD (RING_BUF_SIZE / 3)
+#define RING_BUF_FULL_THRESHOLD (64)
 
 struct uart_bridge_config {
 	const struct device *peer_dev[2];
@@ -95,6 +95,7 @@ static uint8_t uart_bridge_get_idx(const struct device *dev,
 	}
 }
 
+#if 0
 static void uart_bridge_handle_rx(const struct device *dev,
 				  const struct device *bridge_dev)
 {
@@ -136,9 +137,51 @@ static void uart_bridge_handle_rx(const struct device *dev,
 		return;
 	}
 
-	set_uart_led_state(LED_STATE_BLINK);
+	////set_uart_led_state(LED_STATE_BLINK);
 
 	uart_irq_tx_enable(peer_dev);
+}
+#endif
+
+static void uart_bridge_handle_rx(const struct device *dev,
+				  const struct device *bridge_dev)
+{
+	const struct uart_bridge_config *cfg = bridge_dev->config;
+	struct uart_bridge_data *data = bridge_dev->data;
+
+	const struct device *peer_dev =
+		cfg->peer_dev[uart_bridge_get_idx(dev, bridge_dev, false)];
+	struct uart_bridge_peer_data *own_data =
+		&data->peer[uart_bridge_get_idx(dev, bridge_dev, true)];
+
+	uint8_t *recv_buf;
+	int rb_len, recv_len;
+	int ret;
+
+	while (true) {
+		rb_len = ring_buf_put_claim(&own_data->rb, &recv_buf, RING_BUF_SIZE);
+		if (rb_len == 0) {
+			uint8_t dummy[16];
+			uart_fifo_read(dev, dummy, sizeof(dummy));
+			break;
+		}
+
+		recv_len = uart_fifo_read(dev, recv_buf, rb_len);
+		if (recv_len <= 0) {
+			ring_buf_put_finish(&own_data->rb, 0);
+			break;
+		}
+
+		ret = ring_buf_put_finish(&own_data->rb, recv_len);
+		if (ret < 0) {
+			break;
+		}
+	}
+
+	if (!ring_buf_is_empty(&own_data->rb)) {
+		set_uart_led_state(LED_STATE_BLINK);
+		uart_irq_tx_enable(peer_dev);
+	}
 }
 
 static void uart_bridge_handle_tx(const struct device *dev,
@@ -176,7 +219,7 @@ static void uart_bridge_handle_tx(const struct device *dev,
 		return;
 	}
 
-	set_uart_led_state(LED_STATE_BLINK);
+	////set_uart_led_state(LED_STATE_BLINK);
 
 	if (peer_data->paused &&
 	    ring_buf_space_get(&peer_data->rb) > RING_BUF_FULL_THRESHOLD) {

@@ -30,7 +30,7 @@ config IFMCU_UART_BRIDGE
 
 config IFMCU_UART_BRIDGE_BUF_SIZE
 	int "IFMCU UART bridge buffer size"
-	default 512
+	default 2048
 	depends on IFMCU_UART_BRIDGE
 	help
 	  Size of the bridge ring buffers in bytes.

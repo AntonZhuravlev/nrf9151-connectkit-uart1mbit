@@ -1,0 +1,4 @@
+&cdc_acm_uart0 {
+	tx-fifo-size = <4096>;
+	rx-fifo-size = <1024>;
+};
